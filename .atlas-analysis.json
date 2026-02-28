@@ -1,0 +1,76 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "Lyre",
+  "projectDescription": "A user-first, self-hostable 'now listening' bot for Misskey and Mastodon instances.",
+  "theme": "almond",
+  "primaryColor": "#8B5CF6",
+  "lightColor": "#C4B5FD",
+  "darkColor": "#6D28D9",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": [
+          "introduction",
+          "quickstart"
+        ]
+      },
+      {
+        "group": "Installation",
+        "pages": [
+          "installation/linux",
+          "installation/windows",
+          "installation/docker"
+        ]
+      },
+      {
+        "group": "Configuration",
+        "pages": [
+          "configuration/setup-wizard",
+          "configuration/manual-setup",
+          "configuration/credentials",
+          "configuration/environment-variables"
+        ]
+      },
+      {
+        "group": "Usage",
+        "pages": [
+          "usage/running-the-bot",
+          "usage/command-reference",
+          "usage/docker-deployment"
+        ]
+      },
+      {
+        "group": "Advanced",
+        "pages": [
+          "advanced/credential-encryption",
+          "advanced/troubleshooting",
+          "advanced/project-structure"
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Automatic Misskey/Mastodon bio updates with 'now listening' status",
+    "Support for Last.fm and Stats.fm music providers",
+    "Posts timeline notes when tracks change",
+    "Interactive first-run setup wizard",
+    "Encrypted credential storage with Fernet",
+    "Docker support with docker-compose",
+    "Cross-platform (Linux, macOS, Windows)",
+    "Debug flags for testing connections"
+  ],
+  "publicApiSurface": [
+    "python -m lyre",
+    "lyre --verbose",
+    "lyre --debug-songs",
+    "lyre --debug-acc",
+    "lyre --docker",
+    "lyre --status",
+    "lyre --encrypt-config",
+    "make install",
+    "make run",
+    "make docker-build",
+    "make docker-up"
+  ]
+}

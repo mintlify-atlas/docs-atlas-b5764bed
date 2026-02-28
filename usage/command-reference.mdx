@@ -336,7 +336,28 @@ make run-verbose      # Run with --verbose
 make encrypt-config   # Run with --encrypt-config
 ```
 
-Source: `Makefile:32-36`, `Makefile:65-66`
+### Complete Makefile Reference
+
+All available Makefile targets:
+
+| Command             | Description                                          |
+| ------------------- | ---------------------------------------------------- |
+| `make help`         | Show help message with all available targets         |
+| `make install`      | Create venv and install dependencies                 |
+| `make update`       | Pull latest code, reinstall deps, rebuild Docker     |
+| `make run`          | Run the bot                                          |
+| `make run-verbose`  | Run with debug logging                               |
+| `make build`        | Build the Docker image                               |
+| `make up`           | Start via docker-compose (background, rebuilds)      |
+| `make down`         | Stop the docker-compose service                      |
+| `make status`       | Check if a Lyre container is running                 |
+| `make logs`         | Tail logs from the running container                 |
+| `make lint`         | Run linter (ruff)                                    |
+| `make test`         | Run tests with pytest                                |
+| `make encrypt-config` | Encrypt sensitive fields in config file            |
+| `make clean`        | Remove build artifacts, caches, and venv             |
+
+Source: `Makefile:10-74`
 
 ---
 

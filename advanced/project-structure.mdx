@@ -1,0 +1,577 @@
+---
+title: Project Structure
+description: Architecture and code organization of the Lyre codebase
+---
+
+This page explains how the Lyre project is organized, what each module does, and how the different components work together.
+
+## Directory Layout
+
+```
+lyre/
+  __init__.py
+  __main__.py           Entry point for `python -m lyre`
+  bot.py                Main bot logic, CLI definition, polling loop
+  config.py             Configuration loader, first_exec() setup wizard,
+                        platform-specific config path resolution
+  crypto.py             Credential encryption (Fernet)
+  logger.py             Logging setup (loguru)
+  clients/
+    __init__.py
+    misskey.py           Misskey API client (bio updates, note posting)
+    songlink.py          Song.link / Odesli cross-platform link lookup
+    music/
+      __init__.py
+      base.py            Abstract base class and Track dataclass
+      lastfm.py          Last.fm provider (pylast)
+      statsfm.py         Stats.fm provider (beta API, httpx)
+.env.example             Example environment configuration
+requirements.txt         pip dependency list
+Makefile                 Common development and deployment tasks
+Dockerfile               Container build instructions
+docker-compose.yml       Container orchestration
+pyproject.toml           Project metadata and dependencies
+```
+
+## Core Modules
+
+### `__main__.py`
+
+**Purpose:** Entry point for running Lyre as a module.
+
+**Location:** `lyre/__main__.py`
+
+**What it does:**
+- Imports the `app` CLI from `bot.py`
+- Executes it when you run `python -m lyre`
+
+**Code:**
+```python
+"""Lyre entry point for `python -m lyre`."""
+from lyre.bot import app
+
+app()
+```
+
+Simple and clean — all the real logic lives in `bot.py`.
+
+---
+
+### `bot.py`
+
+**Purpose:** Main bot logic, CLI commands, and polling loop.
+
+**Location:** `lyre/bot.py`
+
+**What it does:**
+- Defines the CLI interface using [Typer](https://typer.tiangolo.com/)
+- Handles all command-line flags (`--debug-songs`, `--debug-acc`, `--verbose`, etc.)
+- Implements the main polling loop that checks for track changes
+- Manages graceful shutdown on SIGINT/SIGTERM
+- Posts the introduction note on first run
+- Orchestrates interactions between music providers, Misskey client, and song.link
+
+**Key functions:**
+
+- `main()` — CLI entry point (lines 342-423)
+- `_run_bot()` — Main polling loop (lines 151-268)
+- `_debug_songs()` — Test music provider (lines 87-124)
+- `_debug_acc()` — Test Misskey connection (lines 127-148)
+- `_get_music_provider()` — Instantiate the configured provider (lines 44-57)
+
+**Polling loop logic:**
+
+1. Load config and validate credentials
+2. Initialize Misskey client, music provider, and song.link client
+3. Post introduction note (if first run)
+4. Enter infinite loop:
+   - Poll music provider for currently playing track
+   - If track changed:
+     - Log the change
+     - Look up cross-platform links via song.link
+     - Post a note to Misskey (if `POST_NOTES=true`)
+   - Sleep for `POLL_INTERVAL` seconds (default: 30)
+5. On shutdown signal (Ctrl+C), exit gracefully and close all clients
+
+---
+
+### `config.py`
+
+**Purpose:** Configuration loading, first-run wizard, and platform-specific paths.
+
+**Location:** `lyre/config.py`
+
+**What it does:**
+- Determines the correct config directory for your platform:
+  - **Linux/macOS:** `~/.config/lyre/`
+  - **Windows:** `~/.lyre/`
+- Loads environment variables from `config.env` using `python-dotenv`
+- Runs the interactive setup wizard (`first_exec()`) if no config exists
+- Transparently decrypts `ENC:`-prefixed values using `crypto.py`
+- Validates that all required fields are present
+- Provides the `Config` class as a singleton for accessing settings
+
+**Key components:**
+
+- `_get_config_dir()` — Returns platform-specific config path (lines 43-56)
+- `first_exec()` / `_first_exec_inner()` — Interactive setup wizard (lines 63-208)
+- `init_config()` — Load config from disk (lines 214-234)
+- `Config` class — Exposes all config values as class attributes (lines 237-365)
+- `Config.reload()` — Reload and decrypt config (lines 267-294)
+- `Config.validate()` — Check for missing required fields (lines 296-329)
+- `Config.get_mention_tag()` — Format Fediverse mention for notes (lines 331-364)
+
+**Encryption integration:**
+
+When loading config, `Config.reload()` uses `crypto.decrypt_value()` to transparently decrypt sensitive fields:
+
+```python
+def _dec(key: str, default: str = "") -> str:
+    """Get an env var and decrypt it if it carries the ENC: prefix."""
+    value = os.getenv(key, default)
+    try:
+        from lyre.crypto import decrypt_value
+        return decrypt_value(value)
+    except Exception as e:
+        from lyre.logger import logger
+        logger.error(f"Failed to decrypt config field '{key}': {e}. Check if .lyre.key is valid.")
+        return value
+```
+
+---
+
+### `crypto.py`
+
+**Purpose:** Encrypt and decrypt sensitive config values using Fernet.
+
+**Location:** `lyre/crypto.py`
+
+**What it does:**
+- Generates encryption keys and stores them at `CONFIG_DIR/.lyre.key`
+- Encrypts plaintext values and prefixes them with `ENC:`
+- Decrypts `ENC:`-prefixed values transparently
+- Provides `encrypt_config_file()` to re-encrypt an existing config in-place
+
+**Key functions:**
+
+- `generate_key()` — Create and persist a new Fernet key (lines 38-57)
+- `load_key()` — Load the key from disk, generating if needed (lines 60-65)
+- `encrypt_value(plain: str) -> str` — Encrypt a string, return `ENC:...` (lines 68-73)
+- `decrypt_value(token: str) -> str` — Decrypt or pass through (lines 76-87)
+- `is_encrypted(value: str) -> bool` — Check for `ENC:` prefix (lines 90-92)
+- `encrypt_config_file(config_path: Path)` — Encrypt sensitive fields in-place (lines 95-129)
+
+**Sensitive fields:**
+
+```python
+SENSITIVE_FIELDS = frozenset({
+    "MISSKEY_TOKEN",
+    "LASTFM_API_KEY",
+    "LASTFM_API_SECRET",
+})
+```
+
+Only these fields are encrypted. Everything else (usernames, URLs, feature flags) remains plaintext.
+
+See [Credential Encryption](/advanced/credential-encryption) for detailed documentation.
+
+---
+
+### `logger.py`
+
+**Purpose:** Centralized logging setup using [loguru](https://loguru.readthedocs.io/).
+
+**Location:** `lyre/logger.py`
+
+**What it does:**
+- Configures loguru with colorized output
+- Sets log level based on `--verbose` flag
+- Provides a global `logger` instance for all modules
+
+**Usage in other modules:**
+
+```python
+from lyre.logger import logger
+
+logger.info("Bot started")
+logger.debug("Polling music provider...")
+logger.error(f"API error: {error}")
+```
+
+Loguru handles formatting, timestamps, and color automatically.
+
+---
+
+## `clients/` Subdirectory
+
+This directory contains all external API integrations.
+
+### `misskey.py`
+
+**Purpose:** Misskey/Mastodon API client for posting notes and managing account.
+
+**Location:** `lyre/clients/misskey.py`
+
+**What it does:**
+- Wraps Misskey API endpoints using `httpx` for async HTTP requests
+- Verifies credentials (`/api/i`)
+- Posts notes to the timeline (`/api/notes/create`)
+
+**Key methods:**
+
+- `verify_credentials()` — Check API token and get account info (lines 24-36)
+- `get_profile()` — Fetch current user profile (lines 38-47)
+- `post_note(text, visibility)` — Create a note (lines 49-70)
+- `close()` — Clean up HTTP client (lines 72-73)
+
+**Note visibility options:**
+- `public` — Visible to everyone
+- `home` — Visible to followers and on your profile (default)
+- `followers` — Followers-only
+- `specified` — Direct message (requires recipient list)
+
+**Example usage:**
+
+```python
+from lyre.clients.misskey import MisskeyClient
+
+client = MisskeyClient()
+await client.post_note("Now listening: Artist - Track", visibility="home")
+await client.close()
+```
+
+---
+
+### `songlink.py`
+
+**Purpose:** Look up cross-platform music links using [song.link](https://song.link) (Odesli API).
+
+**Location:** `lyre/clients/songlink.py`
+
+**What it does:**
+- Takes a music URL (Spotify, Apple Music, YouTube, etc.)
+- Queries the Odesli API for equivalent links on other platforms
+- Returns a dict of `{platform: url}` pairs
+- Formats links into a compact, user-friendly string
+
+**Key methods:**
+
+- `get_links(url, artist, title)` — Fetch cross-platform links (returns `dict[str, str]`)
+- `format_links(links, compact)` — Format link dict into a string
+- `close()` — Clean up HTTP client
+
+**Example usage:**
+
+```python
+from lyre.clients.songlink import SongLinkClient
+
+songlink = SongLinkClient()
+links = await songlink.get_links(
+    "https://open.spotify.com/track/...",
+    artist="Artist Name",
+    title="Track Title"
+)
+print(links)
+# {'spotify': 'https://open.spotify.com/...', 'appleMusic': 'https://music.apple.com/...', ...}
+
+formatted = songlink.format_links(links, compact=True)
+print(formatted)
+# 🎵 Spotify | Apple Music | YouTube
+
+await songlink.close()
+```
+
+---
+
+### `music/` Subdirectory
+
+This directory contains music provider integrations (Last.fm, Stats.fm, etc.).
+
+#### `base.py`
+
+**Purpose:** Abstract base class and data model for all music providers.
+
+**Location:** `lyre/clients/music/base.py`
+
+**What it does:**
+- Defines the `Track` dataclass with fields: `artist`, `title`, `album`, `url`, `image_url`, `is_now_playing`
+- Defines the `MusicProvider` abstract base class with a `get_now_playing()` method
+- All provider implementations inherit from this
+
+**Track dataclass:**
+
+```python
+@dataclass
+class Track:
+    artist: str
+    title: str
+    album: Optional[str] = None
+    url: Optional[str] = None
+    image_url: Optional[str] = None
+    is_now_playing: bool = True
+
+    def __str__(self) -> str:
+        return f"{self.artist} - {self.title}"
+```
+
+**MusicProvider ABC:**
+
+```python
+class MusicProvider(ABC):
+    @abstractmethod
+    async def get_now_playing(self) -> Optional[Track]:
+        """Fetch the currently playing track.
+
+        Returns a Track object if a track is playing, None otherwise.
+        """
+        pass
+```
+
+---
+
+#### `lastfm.py`
+
+**Purpose:** Last.fm music provider using [pylast](https://github.com/pylast/pylast).
+
+**Location:** `lyre/clients/music/lastfm.py`
+
+**What it does:**
+- Connects to Last.fm API using your API key/secret and username
+- Fetches the currently playing (or most recent) track
+- Returns a `Track` object with all metadata
+
+**Key method:**
+
+- `get_now_playing()` — Query Last.fm and return `Track | None`
+
+**Implementation details:**
+
+1. Create a `pylast.LastFMNetwork` instance with API credentials
+2. Get the user object: `network.get_user(username)`
+3. Call `user.get_now_playing()` to fetch current track
+4. Parse the response into a `Track` dataclass
+5. Return `None` if nothing is playing
+
+---
+
+#### `statsfm.py`
+
+**Purpose:** Stats.fm music provider using the beta public API.
+
+**Location:** `lyre/clients/music/statsfm.py`
+
+**What it does:**
+- Queries the Stats.fm API for the currently playing track
+- Uses `httpx` for async HTTP requests (no official SDK available)
+- Returns a `Track` object
+
+**Key method:**
+
+- `get_now_playing()` — Query Stats.fm and return `Track | None`
+
+**API endpoint:**
+
+```
+GET https://beta.stats.fm/api/users/{username}/streams/current
+```
+
+No authentication required (public API).
+
+**Note:** Stats.fm's API is unofficial and may change without notice.
+
+---
+
+## How the Polling Loop Works
+
+Here's a step-by-step breakdown of what happens when you run `python -m lyre`:
+
+1. **CLI Parsing**
+   - `bot.main()` parses command-line flags using Typer
+   - Calls `config.init_config()` to load config (or run first-run wizard)
+
+2. **Config Loading**
+   - `config.init_config()` checks if `config.env` exists
+   - If not, runs `first_exec()` wizard to create it
+   - Loads environment variables from the file
+   - `Config.reload()` decrypts any `ENC:`-prefixed values
+
+3. **Validation**
+   - `Config.validate()` checks for missing required fields
+   - Exits with an error if anything is missing
+
+4. **Client Initialization**
+   - Instantiate `MisskeyClient` (connects to your instance)
+   - Instantiate music provider (`LastFmProvider` or `StatsFmProvider`)
+   - Instantiate `SongLinkClient` for cross-platform link lookup
+
+5. **Introduction Note**
+   - Check if `CONFIG_DIR/.introduced` exists
+   - If not, post a one-time intro note and create the marker file
+
+6. **Polling Loop**
+   - Enter infinite loop:
+     1. Call `provider.get_now_playing()`
+     2. Compare to `last_track` (stored from previous iteration)
+     3. If track changed:
+        - Log the change
+        - Look up song.link cross-platform links
+        - Post a note to Misskey (if `POST_NOTES=true`)
+        - Update `last_track`
+     4. Sleep for `POLL_INTERVAL` seconds
+   - Loop continues until SIGINT/SIGTERM received
+
+7. **Graceful Shutdown**
+   - Signal handler sets `running = False`
+   - Loop exits
+   - Close all HTTP clients
+   - Log "Bot stopped."
+
+**Visual flow:**
+
+```
+[Start] → Parse CLI → Load config → Validate → Init clients →
+  ↓
+[Post intro note (first run)] →
+  ↓
+[Enter loop:]
+  ↓
+[Poll music provider] → Track changed?
+  ↓                          ↓
+  No                        Yes
+  ↓                          ↓
+[Sleep POLL_INTERVAL]     [Lookup song.link] → [Post note] → [Sleep]
+  ↓                          ↓
+[Loop back to poll] ← ← ← ← ←
+  ↓
+[SIGINT received]
+  ↓
+[Close clients] → [Exit]
+```
+
+---
+
+## Code Organization Rationale
+
+### Why separate `config.py` and `crypto.py`?
+
+- **Separation of concerns:** Config loading is about reading files and environment variables. Encryption is about cryptographic operations.
+- **Reusability:** Other projects could use `crypto.py` independently for Fernet encryption.
+- **Testability:** Each module has a single responsibility and can be tested in isolation.
+
+### Why abstract base class for music providers?
+
+- **Extensibility:** New providers (e.g., Spotify API, Apple Music API) can be added by implementing `MusicProvider`.
+- **Type safety:** `bot.py` only needs to know about the `MusicProvider` interface, not the specific implementation.
+- **Polymorphism:** The bot logic works with any provider that implements `get_now_playing()`.
+
+**Example: Adding a new provider**
+
+```python
+# lyre/clients/music/spotify.py
+from lyre.clients.music.base import MusicProvider, Track
+import httpx
+
+class SpotifyProvider(MusicProvider):
+    async def get_now_playing(self) -> Optional[Track]:
+        # Query Spotify API
+        # Parse response
+        # Return Track object
+        pass
+```
+
+Then update `bot._get_music_provider()` to instantiate `SpotifyProvider` when `MUSIC_PROVIDER=spotify`.
+
+### Why use `httpx` instead of `requests`?
+
+- **Async support:** Lyre uses `asyncio` for non-blocking I/O.
+- **Modern API:** `httpx` has a cleaner interface and better async/await integration.
+- **Performance:** Async clients allow concurrent operations without threads.
+
+### Why `typer` for CLI instead of `argparse`?
+
+- **Type hints:** Typer uses Python type annotations for argument parsing.
+- **Less boilerplate:** CLI definition is more concise.
+- **Automatic `--help`:** Generated from docstrings and type hints.
+
+---
+
+## Development Workflow
+
+### Running locally
+
+1. **Clone the repo:**
+   ```bash
+   git clone https://github.com/allocazione/lyre.git
+   cd lyre
+   ```
+
+2. **Set up virtual environment:**
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate  # Linux/macOS
+   # or
+   venv\Scripts\activate     # Windows
+   ```
+
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Run the bot:**
+   ```bash
+   python -m lyre
+   ```
+
+### Using the Makefile
+
+The included `Makefile` provides shortcuts for common tasks:
+
+- `make install` — Create venv and install dependencies
+- `make run` — Run the bot
+- `make run-verbose` — Run with debug logging
+- `make docker-build` — Build Docker image
+- `make docker-up` — Start via docker-compose
+- `make docker-down` — Stop docker-compose
+- `make encrypt-config` — Encrypt sensitive config fields
+- `make clean` — Remove caches and build artifacts
+
+### Testing changes
+
+**Test music provider:**
+```bash
+python -m lyre --debug-songs
+```
+
+**Test Misskey connection:**
+```bash
+python -m lyre --debug-acc
+```
+
+**Run with verbose logging:**
+```bash
+python -m lyre --verbose
+```
+
+---
+
+## Dependencies
+
+From `requirements.txt`:
+
+- **`python-dotenv`** — Load `.env` files
+- **`cryptography`** — Fernet encryption
+- **`httpx`** — Async HTTP client
+- **`typer`** — CLI framework
+- **`loguru`** — Beautiful logging
+- **`pylast`** — Last.fm API wrapper
+- **`asyncio`** — Async/await runtime (built into Python 3.7+)
+
+---
+
+## See Also
+
+- [Configuration Guide](/configuration/environment-variables) — Understanding config options
+- [Credential Encryption](/advanced/credential-encryption) — How encryption works
+- [Troubleshooting](/advanced/troubleshooting) — Debug common issues
+- [GitHub Repository](https://github.com/allocazione/lyre) — Source code

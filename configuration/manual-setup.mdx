@@ -1,0 +1,298 @@
+---
+title: Manual Configuration
+description: Create and edit your Lyre configuration file manually without using the setup wizard
+icon: file-pen
+---
+
+## Overview
+
+If you prefer not to use the interactive setup wizard, you can create and configure Lyre's configuration file manually. This approach gives you full control over the configuration process and is useful for automated deployments or advanced customization.
+
+## Configuration File Location
+
+Lyre stores its configuration in a platform-specific directory:
+
+<CodeGroup>
+```bash Linux/macOS
+~/.config/lyre/config.env
+```
+
+```powershell Windows
+%USERPROFILE%\.lyre\config.env
+```
+</CodeGroup>
+
+<Info>
+On Linux/macOS systems with `XDG_CONFIG_HOME` set, Lyre will use `$XDG_CONFIG_HOME/lyre/config.env` instead of `~/.config/lyre/config.env`.
+</Info>
+
+## Creating the Configuration Directory
+
+Before creating your config file, ensure the directory exists:
+
+<CodeGroup>
+```bash Linux/macOS
+mkdir -p ~/.config/lyre
+```
+
+```powershell Windows
+New-Item -ItemType Directory -Force ~\.lyre
+```
+</CodeGroup>
+
+## Using the Template
+
+Lyre includes a `.env.example` template file in the repository. You can copy it as a starting point:
+
+<CodeGroup>
+```bash Linux/macOS
+cp .env.example ~/.config/lyre/config.env
+```
+
+```powershell Windows
+Copy-Item .env.example ~\.lyre\config.env
+```
+</CodeGroup>
+
+## Configuration File Template
+
+Here's a complete template you can use to create your `config.env` file:
+
+```bash config.env
+# Lyre Configuration
+# Sensitive values (tokens, API keys) can be encrypted using:
+# python -m lyre --encrypt-config
+
+# -- Misskey / Mastodon --
+MISSKEY_INSTANCE_URL=https://misskey.example.com
+MISSKEY_TOKEN=your_misskey_api_token_here
+
+# -- Music Provider --
+# Choose one: 'lastfm' or 'statsfm'
+MUSIC_PROVIDER=lastfm
+
+# -- Last.fm (required if MUSIC_PROVIDER=lastfm) --
+LASTFM_API_KEY=your_lastfm_api_key
+LASTFM_API_SECRET=your_lastfm_api_secret
+LASTFM_USERNAME=your_lastfm_username
+
+# -- Stats.fm (required if MUSIC_PROVIDER=statsfm) --
+STATSFM_USERNAME=your_statsfm_username
+
+# -- Fediverse Account (optional) --
+# Your Fediverse handle to be mentioned in notes (e.g. @user@instance.tld)
+FEDI_ACCOUNT=
+
+# -- Bot Settings --
+POST_NOTES=true
+POLL_INTERVAL=30
+```
+
+## Configuration Sections
+
+### Misskey / Mastodon
+
+Configure your Fediverse instance connection:
+
+```bash
+MISSKEY_INSTANCE_URL=https://misskey.io
+MISSKEY_TOKEN=your_api_token
+```
+
+- **MISSKEY_INSTANCE_URL**: Full URL of your instance (no trailing slash)
+- **MISSKEY_TOKEN**: API access token with permissions to update bio and create notes
+
+<Warning>
+Despite the name, `MISSKEY_INSTANCE_URL` and `MISSKEY_TOKEN` work with both Misskey and Mastodon-compatible instances.
+</Warning>
+
+### Music Provider
+
+Choose your music tracking service:
+
+```bash
+MUSIC_PROVIDER=lastfm
+```
+
+Valid values:
+- `lastfm` - Use Last.fm for track data
+- `statsfm` - Use Stats.fm for track data
+
+### Last.fm Configuration
+
+Required when `MUSIC_PROVIDER=lastfm`:
+
+```bash
+LASTFM_API_KEY=abc123...
+LASTFM_API_SECRET=xyz789...
+LASTFM_USERNAME=yourusername
+```
+
+All three fields must be provided if using Last.fm. See [Credentials](/configuration/credentials) for instructions on obtaining these values.
+
+### Stats.fm Configuration
+
+Required when `MUSIC_PROVIDER=statsfm`:
+
+```bash
+STATSFM_USERNAME=yourusername
+```
+
+Only your Stats.fm username is needed. No API key required.
+
+### Fediverse Account (Optional)
+
+Optionally mention yourself in every "now listening" note:
+
+```bash
+FEDI_ACCOUNT=@username@instance.tld
+```
+
+- Format: `@username@instance.tld` or `username@instance.tld` (auto-normalized)
+- Leave blank or omit to disable mentions
+- If the domain matches your `MISSKEY_INSTANCE_URL`, local mention format (`@username`) will be used
+
+### Bot Settings
+
+Control bot behavior:
+
+```bash
+POST_NOTES=true
+POLL_INTERVAL=30
+```
+
+- **POST_NOTES**: Set to `false` to disable automatic note posting (bio still updates)
+- **POLL_INTERVAL**: Seconds between music provider checks (must be positive integer)
+
+## Encrypting Your Configuration
+
+For security, sensitive values should be encrypted. After creating your config file with plaintext credentials:
+
+```bash
+python -m lyre --encrypt-config
+```
+
+This will:
+1. Generate an encryption key at `~/.config/lyre/.lyre.key` (or `~/.lyre/.lyre.key` on Windows)
+2. Encrypt these fields in your config file:
+   - `MISSKEY_TOKEN`
+   - `LASTFM_API_KEY`
+   - `LASTFM_API_SECRET`
+3. Replace plaintext values with `ENC:...` encrypted versions
+4. Back up your original file to `config.env.backup`
+
+<Info>
+Encrypted values are automatically decrypted when Lyre loads the config. You don't need to do anything special to use them.
+</Info>
+
+<Warning>
+Keep your `.lyre.key` file safe. Without it, Lyre cannot decrypt your credentials. Never commit it to version control.
+</Warning>
+
+## Validation
+
+After creating your config file, test it using debug flags:
+
+<CodeGroup>
+```bash Test Music Provider
+python -m lyre --debug-songs
+```
+
+```bash Test Instance Connection
+python -m lyre --debug-acc
+```
+</CodeGroup>
+
+These commands will:
+- Load your configuration
+- Test the relevant API connection
+- Print diagnostic information
+- Exit without starting the bot
+
+If you see errors, check that:
+- All required fields for your chosen provider are set
+- URLs don't have trailing slashes
+- API tokens and keys are correct
+- The config file is in the correct location
+
+## Manual Editing
+
+You can edit the configuration file at any time:
+
+<CodeGroup>
+```bash Linux/macOS
+nano ~/.config/lyre/config.env
+```
+
+```powershell Windows
+notepad ~\.lyre\config.env
+```
+</CodeGroup>
+
+After editing:
+1. Save the file
+2. Restart Lyre for changes to take effect
+3. If you edited encrypted values (those starting with `ENC:`), you'll need to:
+   - Either replace them with new plaintext values and re-run `--encrypt-config`
+   - Or leave them as-is if you're just changing other fields
+
+## Docker Configuration
+
+When running Lyre in Docker, you have two options:
+
+### Option 1: Mount Config Directory
+
+```bash
+docker run -v ~/.config/lyre:/root/.config/lyre lyre:latest
+```
+
+### Option 2: Use Environment File
+
+```bash
+docker run --env-file ~/.config/lyre/config.env lyre:latest
+```
+
+The docker-compose.yml included in the repository uses the volume mount approach:
+
+```yaml docker-compose.yml
+volumes:
+  - ~/.config/lyre:/root/.config/lyre:ro
+```
+
+<Note>
+When using `--env-file`, encrypted values won't work unless you also mount the `.lyre.key` file. Volume mounting is recommended.
+</Note>
+
+## Troubleshooting
+
+### Config File Not Found
+
+If Lyre still runs the setup wizard after creating your config:
+- Verify the file is in the correct platform-specific location
+- Check file permissions (must be readable by the user running Lyre)
+- On Linux/macOS, check if `XDG_CONFIG_HOME` is set and adjust path accordingly
+
+### Validation Errors on Startup
+
+If Lyre exits with validation errors:
+- Ensure all required fields for your chosen provider are set
+- Check that `MUSIC_PROVIDER` is exactly `lastfm` or `statsfm` (lowercase)
+- Verify `POLL_INTERVAL` is a positive integer
+
+### Decryption Errors
+
+If you see "Failed to decrypt config field" errors:
+- Your `.lyre.key` file may be missing or corrupted
+- You may have copied an encrypted config from another system
+- Solution: Delete the config file and run the wizard again, or replace encrypted values with plaintext and re-encrypt
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="table" href="/configuration/environment-variables">
+    Complete reference of all configuration variables
+  </Card>
+  <Card title="Credentials" icon="key" href="/configuration/credentials">
+    Learn how to obtain API tokens and keys
+  </Card>
+</CardGroup>

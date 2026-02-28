@@ -1,0 +1,115 @@
+---
+title: Introduction
+description: A self-hostable "now listening" bot for Misskey and Mastodon that automatically updates your profile and posts music updates
+---
+
+# Welcome to Lyre
+
+Lyre is a user-first, self-hostable "now listening" bot for Misskey and Mastodon-compatible instances. It periodically checks what you are listening to and automatically updates your profile bio and posts status notes when your music changes.
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Get Lyre running in minutes with our step-by-step guide
+  </Card>
+  <Card title="Installation" icon="download" href="/installation/linux">
+    Detailed installation instructions for Linux and Windows
+  </Card>
+  <Card title="Configuration" icon="gear" href="/configuration/setup-wizard">
+    Configure your music provider and instance settings
+  </Card>
+  <Card title="Usage" icon="play" href="/usage/running-the-bot">
+    Learn how to run and manage your Lyre bot
+  </Card>
+</CardGroup>
+
+## Key features
+
+**Multiple music providers**
+
+Supports both Last.fm and Stats.fm as sources for currently playing track data. Choose your preferred provider through configuration.
+
+**Automatic bio updates**
+
+Your Misskey profile bio automatically shows what you are currently listening to. When the bot starts, your bio is marked as online; when it shuts down, it is marked as offline.
+
+**Timeline posting**
+
+Posts a note to your timeline whenever the currently playing track changes, keeping your followers updated on your music taste.
+
+**Graceful shutdown**
+
+On receiving SIGINT (Ctrl+C) or SIGTERM, the bot sets your bio to offline before exiting, ensuring a clean state.
+
+**First-run setup wizard**
+
+If no configuration file is found, the bot launches an interactive wizard that guides you through entering all required settings and writes the config file for you.
+
+**Credential encryption**
+
+Sensitive values (API tokens, secrets) are encrypted at rest using Fernet symmetric encryption. The first-run wizard encrypts automatically.
+
+**Debug tooling**
+
+Built-in flags for testing API connections and music provider output without running the full bot loop.
+
+**Docker support**
+
+Includes a Dockerfile and docker-compose.yml for containerized deployment with automatic detection of already-running instances.
+
+**Real-time logging**
+
+Uses loguru for structured, colorized, real-time log output to help you monitor bot activity.
+
+**Cross-platform**
+
+Runs on both Linux and Windows wherever Python 3.11+ is available.
+
+## How it works
+
+### Misskey and Mastodon integration
+
+Lyre connects to your Misskey or Mastodon-compatible instance using an API access token. It updates your profile bio in real-time and posts notes to your timeline when your currently playing track changes.
+
+When the bot starts, your bio is set to "[Online] Currently running." When a track is playing, the bio shows the artist, title, and album information. On shutdown, the bio is set to "[Offline]" for a clean exit.
+
+### Music provider support
+
+**Last.fm**
+
+Connect via the Last.fm API using your API key, secret, and username. Lyre uses the pylast library to fetch your currently playing or recently scrobbled tracks.
+
+**Stats.fm**
+
+Connect using your Stats.fm username. Lyre queries the public beta API to fetch your current listening activity.
+
+<Note>
+Stats.fm uses an unofficial beta API that may change without notice.
+</Note>
+
+### Configuration storage
+
+Lyre stores its configuration in a platform-specific directory:
+
+| Platform    | Config path                      |
+| ----------- | -------------------------------- |
+| Linux/macOS | `~/.config/lyre/config.env`      |
+| Windows     | `%USERPROFILE%\.lyre\config.env` |
+
+The directory is created automatically on first run, and sensitive credentials are encrypted with a key stored in the same directory.
+
+## Requirements
+
+- Python 3.11 or higher
+- A Misskey or Mastodon-compatible account with an API access token
+- A Last.fm account with API credentials, or a Stats.fm account
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Follow our quick start guide to get up and running
+  </Card>
+  <Card title="Installation" icon="download" href="/installation/linux">
+    View detailed installation instructions
+  </Card>
+</CardGroup>

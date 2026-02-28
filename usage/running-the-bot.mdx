@@ -1,0 +1,170 @@
+---
+title: Running the Bot
+description: How to start and manage Lyre in production
+---
+
+## Basic Run Command
+
+To start the bot, use the standard Python module invocation:
+
+<CodeGroup>
+```bash Linux/macOS
+cd lyre
+source venv/bin/activate
+python -m lyre
+```
+
+```powershell Windows
+cd lyre
+venv\Scripts\activate
+python -m lyre
+```
+</CodeGroup>
+
+Alternatively, if you've installed the Makefile:
+
+```bash
+make run
+```
+
+## What Happens at Startup
+
+When Lyre starts, it performs the following steps in order:
+
+1. **Displays the startup banner** with version and credits
+2. **Loads configuration** from the platform-specific config directory:
+   - Linux/macOS: `~/.config/lyre/config.env`
+   - Windows: `%USERPROFILE%\.lyre\config.env`
+3. **Validates credentials** and decrypts sensitive fields
+4. **Checks for duplicate instances** in Docker (prevents multiple bots running)
+5. **Connects to Misskey/Mastodon** and verifies authentication
+6. **Posts an introduction note** (on first-ever connection only)
+7. **Begins polling** your music provider at the configured interval
+
+### First-Time Introduction
+
+On the first connection to your Misskey/Mastodon instance, Lyre posts a public introduction note:
+
+```
+Hi! I'm an instance of Lyre, a self-hostable 'now listening' bot.
+I'll post updates about the music currently being played on this account.
+
+Developed by @sel@social.fedicate.org
+⭐ me @ https://github.com/allocazione/lyre
+```
+
+This only happens once. The bot creates a marker file at `CONFIG_DIR/.introduced` to track this.
+
+Source: `lyre/bot.py:73-84`
+
+## Bot Behavior During Operation
+
+Once running, Lyre:
+
+1. **Polls your music provider** every `POLL_INTERVAL` seconds (default: 30, minimum: 10)
+2. **Detects new tracks** and updates your bio with the current song
+3. **Posts status notes** when the track changes (if `POST_NOTES=true`)
+4. **Fetches cross-platform links** from song.link for Spotify, Apple Music, YouTube, etc.
+5. **Logs activity** in real-time to stderr using structured, colorized output
+
+You'll see output like:
+
+```
+🎻  Lyre v0.1.0
+    A self-hostable 'now listening' bot for Misskey/Mastodon
+    ⭐ https://github.com/allocazione/lyre
+    Developed by Selene (@sel@social.fedicate.org)
+
+Bot started. Polling every 30s using lastfm.
+Now playing: Artist Name - Track Title
+  song.link: https://song.link/...
+```
+
+## Verbose Logging
+
+Enable debug-level logging with the `--verbose` flag (or `-v` shorthand):
+
+```bash
+python -m lyre --verbose
+```
+
+Or via Makefile:
+
+```bash
+make run-verbose
+```
+
+This outputs additional diagnostic information including:
+
+- Still-playing messages (when the same track continues)
+- "No track currently playing" messages
+- Docker instance check details
+- Internal API call traces
+
+Source: `lyre/bot.py:368-376`
+
+## Graceful Shutdown
+
+Lyre handles shutdown signals gracefully on all platforms:
+
+<AccordionGroup>
+  <Accordion title="SIGINT (Ctrl+C)">
+    Supported on **all platforms** (Linux, macOS, Windows).
+    
+    When you press `Ctrl+C`, the bot:
+    1. Catches the interrupt signal
+    2. Sets a `running = False` flag
+    3. Exits the polling loop
+    4. Closes all API client connections
+    5. Logs "Bot stopped."
+  </Accordion>
+
+  <Accordion title="SIGTERM (Linux/macOS only)">
+    Supported on **Linux and macOS** (not Windows).
+    
+    When the process receives `SIGTERM` (e.g., from `docker stop`, `systemd`, or `kill`):
+    1. Invokes the same `handle_shutdown` function as SIGINT
+    2. Performs clean teardown of resources
+    3. Exits with code 0
+    
+    Windows does not support SIGTERM. Use `Ctrl+C` or the Task Manager.
+  </Accordion>
+</AccordionGroup>
+
+The shutdown handler is registered at bot startup:
+
+```python
+def handle_shutdown(sig, frame):
+    nonlocal running
+    logger.info(f"Received signal {sig}. Shutting down gracefully...")
+    running = False
+
+signal.signal(signal.SIGINT, handle_shutdown)
+if hasattr(signal, "SIGTERM"):
+    signal.signal(signal.SIGTERM, handle_shutdown)
+```
+
+Source: `lyre/bot.py:174-183`
+
+## Poll Interval Enforcement
+
+If your `POLL_INTERVAL` is set below 10 seconds, Lyre automatically increases it:
+
+```
+Poll interval 5s is too short. Minimum is 10s. Forcing 10s.
+```
+
+This prevents excessive API calls to Last.fm/Stats.fm and rate limiting.
+
+Source: `lyre/bot.py:163-165`
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Command Reference" icon="terminal" href="/usage/command-reference">
+    View all CLI flags and debug commands
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/usage/docker-deployment">
+    Run Lyre in a container
+  </Card>
+</CardGroup>

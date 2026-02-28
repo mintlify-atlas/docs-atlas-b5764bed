@@ -1,0 +1,352 @@
+---
+title: Command Reference
+description: Complete CLI flag and command documentation for Lyre
+---
+
+## Overview
+
+Lyre provides several command-line flags for testing, debugging, and deployment. All flags are optional and mutually exclusive (only one action is performed per invocation).
+
+The main entry point is:
+
+```bash
+python -m lyre [FLAGS]
+```
+
+## Core Flags
+
+### `--verbose` / `-v`
+
+<ParamField path="--verbose" type="boolean" default="false">
+  Enable verbose (debug) logging.
+</ParamField>
+
+Outputs detailed diagnostic information including:
+
+- Still-playing track messages
+- "No track currently playing" messages
+- Docker instance check details
+- Internal API traces
+
+**Usage:**
+
+```bash
+python -m lyre --verbose
+python -m lyre -v  # shorthand
+```
+
+**Expected output:**
+
+```
+🎻  Lyre v0.1.0
+[DEBUG] Docker not found; skipping instance check.
+[INFO] Bot started. Polling every 30s using lastfm.
+[DEBUG] Still playing: Artist - Title
+[DEBUG] No track currently playing.
+```
+
+Source: `lyre/bot.py:368-376`
+
+---
+
+## Debug Commands
+
+These flags test individual components and exit immediately.
+
+### `--debug-songs`
+
+<ParamField path="--debug-songs" type="boolean" default="false">
+  Test the music provider API and exit.
+</ParamField>
+
+Connects to your configured music provider (Last.fm or Stats.fm), fetches the currently playing track (or most recent), and prints detailed information.
+
+**Usage:**
+
+```bash
+python -m lyre --debug-songs
+```
+
+**Expected output:**
+
+```
+🎻  Lyre v0.1.0
+Testing music provider: lastfm
+Now playing: Radiohead - Paranoid Android
+  Artist : Radiohead
+  Title  : Paranoid Android
+  Album  : OK Computer
+  URL    : https://www.last.fm/music/Radiohead/_/Paranoid+Android
+  Image  : https://lastfm.freetls.fastly.net/i/u/300x300/...
+  Playing: True
+Looking up cross-platform links...
+  spotify: https://open.spotify.com/track/...
+  appleMusic: https://music.apple.com/us/album/...
+  youtube: https://www.youtube.com/watch?v=...
+```
+
+If no track is playing:
+
+```
+No track is currently playing.
+```
+
+Use this to verify:
+
+- Your `MUSIC_PROVIDER` setting is correct
+- API credentials (`LASTFM_API_KEY`, `STATSFM_USERNAME`) are valid
+- The provider is returning data
+- Song.link integration is working
+
+Source: `lyre/bot.py:87-124`, `lyre/bot.py:401-403`
+
+---
+
+### `--debug-acc`
+
+<ParamField path="--debug-acc" type="boolean" default="false">
+  Test the Misskey/Mastodon connection and exit.
+</ParamField>
+
+Connects to your Misskey/Mastodon instance, verifies your access token, and prints account information.
+
+**Usage:**
+
+```bash
+python -m lyre --debug-acc
+```
+
+**Expected output (success):**
+
+```
+🎻  Lyre v0.1.0
+Testing connection to: https://misskey.io
+Connection successful.
+  Username  : @yourname
+  Name      : Your Display Name
+  ID        : 9abc123def456
+  Notes     : 1234
+  Followers : 567
+  Following : 890
+```
+
+**Expected output (failure):**
+
+```
+Connection failed: 401 Unauthorized
+```
+
+Use this to verify:
+
+- Your `MISSKEY_INSTANCE_URL` is correct and reachable
+- Your `MISSKEY_TOKEN` is valid and has required permissions
+- The instance API is responding
+
+Source: `lyre/bot.py:127-148`, `lyre/bot.py:405-407`
+
+---
+
+## Docker Commands
+
+### `--docker`
+
+<ParamField path="--docker" type="boolean" default="false">
+  Build the Docker image and exit.
+</ParamField>
+
+Builds a Docker image tagged `lyre:latest` using the included Dockerfile.
+
+**Usage:**
+
+```bash
+python -m lyre --docker
+```
+
+**Expected output:**
+
+```
+🎻  Lyre v0.1.0
+Building Docker image...
+Step 1/8 : FROM python:3.11-slim
+ ---> a1b2c3d4e5f6
+Step 2/8 : WORKDIR /app
+ ...
+Successfully built a1b2c3d4e5f6
+Successfully tagged lyre:latest
+Docker image built successfully: lyre:latest
+Run with: docker run --env-file .env lyre:latest
+```
+
+**Error cases:**
+
+```
+Docker not found. Please install Docker first.
+```
+
+```
+Docker build failed: [CalledProcessError]
+```
+
+Source: `lyre/bot.py:271-286`, `lyre/bot.py:397-399`
+
+---
+
+### `--status`
+
+<ParamField path="--status" type="boolean" default="false">
+  Check if Lyre is already running in Docker and exit.
+</ParamField>
+
+Queries Docker for a running container named `lyre-bot`. Does not require configuration to be loaded.
+
+**Usage:**
+
+```bash
+python -m lyre --status
+```
+
+**Expected output (running):**
+
+```
+🎻  Lyre v0.1.0
+Checking for running Lyre instances...
+Lyre is already running in Docker container: a1b2c3d4e5f6
+Lyre is currently running in Docker.
+```
+
+**Expected output (not running):**
+
+```
+Checking for running Lyre instances...
+No running Lyre Docker container found.
+```
+
+If Docker is not installed, the check is silently skipped:
+
+```
+No running Lyre Docker container found.
+```
+
+Source: `lyre/bot.py:289-324`, `lyre/bot.py:389-391`
+
+---
+
+## Security Commands
+
+### `--encrypt-config`
+
+<ParamField path="--encrypt-config" type="boolean" default="false">
+  Encrypt sensitive fields in an existing config file and exit.
+</ParamField>
+
+Applies Fernet encryption to plaintext credential fields in your existing `config.env` file:
+
+- `MISSKEY_TOKEN`
+- `LASTFM_API_KEY`
+- `LASTFM_API_SECRET`
+
+Encrypted values are prefixed with `ENC:` and decrypted transparently at runtime.
+
+**Usage:**
+
+```bash
+python -m lyre --encrypt-config
+```
+
+Or via Makefile:
+
+```bash
+make encrypt-config
+```
+
+**Expected output:**
+
+```
+🎻  Lyre v0.1.0
+Generated encryption key at: /home/user/.config/lyre/.lyre.key
+Encrypted MISSKEY_TOKEN
+Encrypted LASTFM_API_KEY
+Encrypted LASTFM_API_SECRET
+Wrote encrypted config to: /home/user/.config/lyre/config.env
+Done. Sensitive fields have been encrypted.
+```
+
+**Error cases:**
+
+```
+No config file found at /home/user/.config/lyre/config.env
+```
+
+<Warning>
+  The encryption key is stored at `CONFIG_DIR/.lyre.key`. **Do not share this file.** If lost, encrypted values cannot be recovered.
+</Warning>
+
+Source: `lyre/bot.py:327-338`, `lyre/bot.py:393-395`
+
+---
+
+## Flag Precedence
+
+If multiple flags are provided, they are processed in this order:
+
+1. `--status` (check Docker status)
+2. `--encrypt-config` (encrypt config)
+3. `--docker` (build Docker image)
+4. `--debug-songs` (test music provider)
+5. `--debug-acc` (test account connection)
+6. Default: run the bot
+
+Only one action is performed per invocation.
+
+Source: `lyre/bot.py:389-418`
+
+---
+
+## Environment-Specific Execution
+
+### Running Without a Virtual Environment
+
+If you've installed Lyre system-wide:
+
+```bash
+python -m lyre
+```
+
+### Running With a Virtual Environment
+
+<CodeGroup>
+```bash Linux/macOS
+source venv/bin/activate
+python -m lyre
+```
+
+```powershell Windows
+venv\Scripts\activate
+python -m lyre
+```
+</CodeGroup>
+
+### Running via Makefile
+
+The included Makefile provides shortcuts:
+
+```bash
+make run              # Run the bot
+make run-verbose      # Run with --verbose
+make encrypt-config   # Run with --encrypt-config
+```
+
+Source: `Makefile:32-36`, `Makefile:65-66`
+
+---
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="Running the Bot" icon="play" href="/usage/running-the-bot">
+    Basic startup and operation
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/usage/docker-deployment">
+    Containerized deployment
+  </Card>
+</CardGroup>

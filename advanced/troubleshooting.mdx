@@ -1,0 +1,498 @@
+---
+title: Troubleshooting
+description: Common issues, debug flags, and solutions for Lyre
+---
+
+This guide covers common problems you might encounter while running Lyre and how to resolve them.
+
+## Debug Flags
+
+Lyre includes built-in debug commands to test individual components without running the full bot.
+
+### Test Music Provider
+
+Verify your Last.fm or Stats.fm credentials and check what track is currently playing:
+
+```bash
+python -m lyre --debug-songs
+```
+
+**What it does:**
+- Connects to your configured music provider (Last.fm or Stats.fm)
+- Fetches the currently playing track (or most recent if nothing is playing)
+- Prints track details: artist, title, album, URL, cover image
+- Looks up cross-platform links via song.link/Odesli
+- Exits immediately
+
+**Example output:**
+
+```
+[INFO] Testing music provider: lastfm
+[INFO] Now playing: Artist Name - Track Title
+[INFO]   Artist : Artist Name
+[INFO]   Title  : Track Title
+[INFO]   Album  : Album Name
+[INFO]   URL    : https://www.last.fm/music/...
+[INFO]   Image  : https://lastfm.freetls.fastly.net/...
+[INFO]   Playing: True
+[INFO] Looking up cross-platform links...
+[INFO]   spotify: https://open.spotify.com/track/...
+[INFO]   appleMusic: https://music.apple.com/...
+```
+
+**Use this when:**
+- Last.fm/Stats.fm API credentials might be wrong
+- No tracks are being detected even though you're listening
+- You want to verify the music provider is working before starting the bot
+
+### Test Account Connection
+
+Verify your Misskey/Mastodon instance URL and API token:
+
+```bash
+python -m lyre --debug-acc
+```
+
+**What it does:**
+- Connects to your Misskey instance
+- Verifies your API access token
+- Prints account info: username, display name, ID, note count, followers/following
+- Exits immediately
+
+**Example output:**
+
+```
+[INFO] Testing connection to: https://misskey.io
+[INFO] Connection successful.
+[INFO]   Username  : @yourname
+[INFO]   Name      : Your Display Name
+[INFO]   ID        : abc123xyz
+[INFO]   Notes     : 1234
+[INFO]   Followers : 567
+[INFO]   Following : 890
+```
+
+**Use this when:**
+- The bot fails to connect to your instance
+- You're not sure if your API token is valid
+- You want to verify instance URL and authentication before running the bot
+
+### Verbose Logging
+
+Enable debug-level logging to see detailed information about every step:
+
+```bash
+python -m lyre --verbose
+```
+
+Or:
+
+```bash
+python -m lyre -v
+```
+
+This shows:
+- Config file loading and decryption
+- HTTP requests to music providers and Misskey
+- Polling loop iterations
+- Track comparison logic
+- All debug messages from internal components
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="Bot fails to start: 'No configuration file was found'">
+    **Problem:** Lyre can't find your config file and launches the first-run wizard.
+
+    **Solution:**
+
+    1. **If you want to use the wizard:** Press Enter and answer the prompts. Your config will be saved automatically.
+    2. **If you created a config manually:** Make sure it's in the correct location:
+       - **Linux/macOS:** `~/.config/lyre/config.env`
+       - **Windows:** `%USERPROFILE%\.lyre\config.env`
+    3. **If you're using environment variables:** Pass `--debug-songs` or `--debug-acc` to skip the wizard, or set all required vars before running.
+  </Accordion>
+
+  <Accordion title="Error: 'Missing Misskey configuration'">
+    **Problem:** `MISSKEY_INSTANCE_URL` or `MISSKEY_TOKEN` is not set in your config.
+
+    **Solution:**
+
+    1. Open your config file: `~/.config/lyre/config.env` (Linux/macOS) or `~\.lyre\config.env` (Windows)
+    2. Add or uncomment these lines:
+       ```bash
+       MISSKEY_INSTANCE_URL=https://your-instance.example
+       MISSKEY_TOKEN=your-api-token-here
+       ```
+    3. Save and restart the bot
+
+    **Getting a Misskey token:**
+    1. Go to your instance settings → API
+    2. Create a new access token
+    3. Grant permissions: read/write profile, create notes
+    4. Copy the token to your config
+  </Accordion>
+
+  <Accordion title="Error: 'Missing Last.fm configuration'">
+    **Problem:** You selected `lastfm` as your music provider but didn't provide credentials.
+
+    **Solution:**
+
+    1. Get API credentials at [https://www.last.fm/api/account/create](https://www.last.fm/api/account/create)
+    2. Add to your config:
+       ```bash
+       MUSIC_PROVIDER=lastfm
+       LASTFM_API_KEY=your-api-key
+       LASTFM_API_SECRET=your-api-secret
+       LASTFM_USERNAME=your-lastfm-username
+       ```
+    3. If credentials are sensitive, encrypt them:
+       ```bash
+       python -m lyre --encrypt-config
+       ```
+  </Accordion>
+
+  <Accordion title="Error: 'Failed to decrypt config field'">
+    **Problem:** The encryption key doesn't match the encrypted config values.
+
+    **Causes:**
+    - The `.lyre.key` file was deleted or replaced
+    - The config was copied from another machine
+    - The encrypted token is corrupted
+
+    **Solution:**
+
+    **If you have a backup of `.lyre.key`:**
+    1. Restore the backup to the correct location:
+       - **Linux/macOS:** `~/.config/lyre/.lyre.key`
+       - **Windows:** `%USERPROFILE%\.lyre\.lyre.key`
+    2. Restart the bot
+
+    **If you don't have a backup:**
+    1. Delete `.lyre.key`
+    2. Edit your config file and replace encrypted (`ENC:...`) values with plaintext
+    3. Run `python -m lyre --encrypt-config` to re-encrypt
+
+    See the [Credential Encryption](/advanced/credential-encryption) page for details.
+  </Accordion>
+
+  <Accordion title="Bot starts but no tracks are detected">
+    **Problem:** The bot runs but never posts "now listening" updates.
+
+    **Diagnosis:**
+
+    1. Test your music provider:
+       ```bash
+       python -m lyre --debug-songs
+       ```
+    2. Check the output:
+       - **"No track is currently playing"** — You're not listening to anything right now. Start playing music and try again.
+       - **"Error: 401 Unauthorized"** — Your API credentials are wrong. Double-check your API key/secret.
+       - **"Error: 404 Not Found"** — Your username might be incorrect.
+
+    **Common causes:**
+    - Last.fm scrobbling is disabled in your music player
+    - Your Last.fm username is misspelled in the config
+    - Stats.fm username is incorrect or profile is private
+    - Polling interval is too long (try `POLL_INTERVAL=10` for testing)
+
+    **Solution:**
+    - Verify credentials with `--debug-songs`
+    - Check that your music player is scrobbling to Last.fm (or connected to Stats.fm)
+    - Enable verbose logging (`--verbose`) to see what the bot is polling
+  </Accordion>
+
+  <Accordion title="Bot detects tracks but doesn't post notes">
+    **Problem:** Logs show "Now playing: ..." but no notes appear on your timeline.
+
+    **Causes:**
+    - `POST_NOTES=false` in your config
+    - Misskey API token doesn't have permission to create notes
+    - Network/API error during note posting
+
+    **Solution:**
+
+    1. Check your config:
+       ```bash
+       POST_NOTES=true
+       ```
+    2. Test your Misskey connection:
+       ```bash
+       python -m lyre --debug-acc
+       ```
+    3. Run with verbose logging to see errors:
+       ```bash
+       python -m lyre --verbose
+       ```
+    4. Look for errors like:
+       ```
+       [ERROR] Misskey API error in post_note (403): ...
+       ```
+    5. If you see permission errors, regenerate your Misskey token with note creation permissions
+  </Accordion>
+
+  <Accordion title="Error: 'Lyre is already running in Docker'">
+    **Problem:** You tried to start the bot but a Docker container is already running.
+
+    **Solution:**
+
+    **Check container status:**
+    ```bash
+    python -m lyre --status
+    # or
+    docker ps --filter name=lyre-bot
+    ```
+
+    **Stop the existing container:**
+    ```bash
+    docker stop lyre-bot
+    # or
+    make docker-down
+    ```
+
+    **Remove the container:**
+    ```bash
+    docker rm lyre-bot
+    ```
+
+    Then restart the bot.
+  </Accordion>
+
+  <Accordion title="Docker container exits immediately">
+    **Problem:** `docker-compose up` starts the container but it exits right away.
+
+    **Diagnosis:**
+
+    ```bash
+    docker-compose logs
+    ```
+
+    **Common causes:**
+    - Config file not mounted or not found
+    - Missing required environment variables
+    - Invalid API credentials
+
+    **Solution:**
+
+    1. **If using volume mount:** Make sure your config exists:
+       ```bash
+       ls ~/.config/lyre/config.env
+       ```
+    2. **If using `--env-file`:** Verify all required vars are set:
+       ```bash
+       docker run --env-file ~/.config/lyre/config.env lyre:latest --debug-acc
+       ```
+    3. Check logs for specific errors and fix config accordingly
+  </Accordion>
+
+  <Accordion title="Bio doesn't update when tracks change">
+    **Problem:** Notes are posted but your Misskey bio stays the same.
+
+    **Note:** As of the current implementation, Lyre does **not** update your bio with track info — it only posts notes. The bio is set to "[Online] Currently running" on startup and "[Offline]" on shutdown.
+
+    If you expected bio updates:
+    - This feature may be added in a future version
+    - You can modify `bot.py` to call a bio update method (not currently implemented in `misskey.py`)
+  </Accordion>
+
+  <Accordion title="'module not found' or import errors">
+    **Problem:** Python can't find `lyre` or one of its dependencies.
+
+    **Solution:**
+
+    1. Make sure you're in the correct directory:
+       ```bash
+       cd lyre
+       ```
+    2. Activate your virtual environment:
+       ```bash
+       # Linux/macOS
+       source venv/bin/activate
+
+       # Windows
+       venv\Scripts\activate
+       ```
+    3. Reinstall dependencies:
+       ```bash
+       pip install -r requirements.txt
+       ```
+    4. If using Docker, rebuild the image:
+       ```bash
+       docker-compose build
+       ```
+  </Accordion>
+
+  <Accordion title="Polling interval is ignored or too fast">
+    **Problem:** The bot polls more frequently than configured.
+
+    **Note:** If you set `POLL_INTERVAL` below 10 seconds, Lyre automatically forces it to 10 to avoid rate limiting.
+
+    ```
+    [WARNING] Poll interval 5s is too short. Minimum is 10s. Forcing 10s.
+    ```
+
+    **Solution:**
+    - Set `POLL_INTERVAL=30` (or higher) for normal use
+    - Do not go below 10 seconds to avoid hitting API rate limits
+  </Accordion>
+
+  <Accordion title="Fediverse mention doesn't appear in notes">
+    **Problem:** You set `FEDI_ACCOUNT` but notes don't include the mention tag.
+
+    **Causes:**
+    - The handle format is invalid (must be `@user@instance.tld`)
+    - The value is blank or malformed
+
+    **Solution:**
+
+    1. Check your config:
+       ```bash
+       FEDI_ACCOUNT=@yourname@social.example.com
+       ```
+    2. Ensure format matches: `@username@domain.tld`
+    3. Run the bot with `--verbose` to see:
+       ```
+       [INFO] Fediverse account tag: @yourname@social.example.com
+       ```
+       or
+       ```
+       [INFO] No FEDI_ACCOUNT configured — notes will not include a mention.
+       ```
+    4. If you see a malformed warning, fix the format and restart
+  </Accordion>
+</AccordionGroup>
+
+## Log Interpretation
+
+Understanding log messages helps you diagnose issues quickly.
+
+### Normal Startup Sequence
+
+```
+[INFO] 🎻  Lyre v0.1.0
+[INFO]     A self-hostable 'now listening' bot for Misskey/Mastodon
+[INFO] Initialized Misskey client for instance: https://misskey.io
+[INFO] Authenticated as: @yourname
+[INFO] First connection detected. Posting introduction note...
+[INFO] Posted note (id: abc123xyz).
+[INFO] Introduction note posted.
+[INFO] No FEDI_ACCOUNT configured — notes will not include a mention.
+[INFO] Bot started. Polling every 30s using lastfm.
+```
+
+This means everything is working correctly.
+
+### Music Provider Logs
+
+**Track change detected:**
+```
+[INFO] Now playing: Artist Name - Track Title
+[INFO]   song.link: https://song.link/...
+[INFO] Posted note (id: xyz789).
+```
+
+**No track playing:**
+```
+[DEBUG] No track currently playing.
+```
+
+**Still playing same track:**
+```
+[DEBUG] Still playing: Artist Name - Track Title
+```
+
+### Error Logs
+
+**API authentication failure:**
+```
+[ERROR] Misskey API error in verify_credentials (401): Unauthorized
+```
+→ Your `MISSKEY_TOKEN` is invalid or expired.
+
+**Music provider error:**
+```
+[ERROR] Failed to fetch Last.fm data: 403 Forbidden
+```
+→ Check your `LASTFM_API_KEY` and `LASTFM_API_SECRET`.
+
+**Decryption failure:**
+```
+[ERROR] Failed to decrypt config field 'MISSKEY_TOKEN': <error>. Check if .lyre.key is valid.
+```
+→ Your encryption key doesn't match. See [Credential Encryption](/advanced/credential-encryption).
+
+**Network timeout:**
+```
+[ERROR] Error in polling loop: ReadTimeout
+```
+→ Temporary network issue. The bot will retry on the next poll cycle.
+
+## Config File Issues
+
+<AccordionGroup>
+  <Accordion title="Config file syntax errors">
+    **Problem:** Bot fails to start with parsing errors.
+
+    **Solution:**
+
+    - Ensure format is `KEY=VALUE` (no spaces around `=`)
+    - No quotes needed around values (unless they contain special chars)
+    - Comments start with `#`
+    - Empty lines are OK
+
+    **Valid:**
+    ```bash
+    MISSKEY_INSTANCE_URL=https://misskey.io
+    MISSKEY_TOKEN=ENC:abc123...
+    # This is a comment
+    POST_NOTES=true
+    ```
+
+    **Invalid:**
+    ```bash
+    MISSKEY_INSTANCE_URL = "https://misskey.io"  # Spaces and quotes
+    MISSKEY_TOKEN: abc123                        # Colon instead of =
+    ```
+  </Accordion>
+
+  <Accordion title="Config changes not taking effect">
+    **Problem:** You edited the config but the bot still uses old values.
+
+    **Solution:**
+
+    1. Restart the bot (config is only loaded at startup)
+    2. If using Docker, recreate the container:
+       ```bash
+       docker-compose down
+       docker-compose up -d
+       ```
+    3. Check that you edited the correct file:
+       ```bash
+       # Linux/macOS
+       cat ~/.config/lyre/config.env
+
+       # Windows
+       type %USERPROFILE%\.lyre\config.env
+       ```
+  </Accordion>
+</AccordionGroup>
+
+## Getting More Help
+
+If you're still stuck:
+
+1. **Check existing issues:** [GitHub Issues](https://github.com/allocazione/lyre/issues)
+2. **Run with verbose logging:** `python -m lyre --verbose` and include the output when reporting
+3. **Test components individually:** Use `--debug-songs` and `--debug-acc` to isolate the problem
+4. **Open a new issue:** Include:
+   - Lyre version (`python -m lyre --help` shows version in banner)
+   - Platform (Linux/macOS/Windows)
+   - Python version (`python --version`)
+   - Full error logs (with sensitive values redacted)
+   - Steps to reproduce
+
+## See Also
+
+- [Configuration Guide](/configuration/environment-variables) — All config options explained
+- [Credential Encryption](/advanced/credential-encryption) — Understanding encryption and `.lyre.key`
+- [Project Structure](/advanced/project-structure) — How the codebase is organized

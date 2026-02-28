@@ -1,0 +1,366 @@
+---
+title: Docker Installation
+description: Deploy Lyre using Docker containers for easy management and isolation
+---
+
+## Prerequisites
+
+- **Docker** installed on your system
+- **Docker Compose** (optional, but recommended)
+- Your Lyre configuration file ready (see [Configuration](/configuration/setup-wizard))
+
+<Note>
+Docker provides an isolated, reproducible environment for running Lyre without needing to manage Python dependencies directly.
+</Note>
+
+## Docker Image Details
+
+Lyre's Docker image is built on `python:3.11-slim` and includes:
+
+- Python 3.11 runtime
+- All required dependencies from `requirements.txt`
+- The complete Lyre application code
+- Environment configured for `/root/.config/lyre/config.env`
+
+The image is minimal and production-ready, with an entrypoint that runs `python -m lyre`.
+
+## Installation Methods
+
+<Tabs>
+  <Tab title="Using CLI Flag">
+    ### Build with CLI Flag
+
+    The simplest way to build the Docker image is using Lyre's built-in CLI flag:
+
+    ```bash
+    python -m lyre --docker
+    ```
+
+    This builds a Docker image tagged as `lyre:latest` using the included Dockerfile.
+
+    ### Run the Container
+
+    After building, run the container with your configuration:
+
+    ```bash
+    docker run --name lyre-bot \
+      -v ~/.config/lyre:/root/.config/lyre \
+      lyre:latest
+    ```
+
+    Or pass environment variables directly:
+
+    ```bash
+    docker run --name lyre-bot \
+      --env-file ~/.config/lyre/config.env \
+      lyre:latest
+    ```
+  </Tab>
+
+  <Tab title="Using docker-compose (Recommended)">
+    ### Docker Compose Setup
+
+    Lyre includes a `docker-compose.yml` file for easy deployment:
+
+    ```yaml
+    services:
+      lyre:
+        build: .
+        container_name: lyre-bot
+        restart: unless-stopped
+        volumes:
+          # Mount your local config into the container
+          - ~/.config/lyre:/root/.config/lyre
+    ```
+
+    ### Start the Bot
+
+    <Steps>
+      <Step title="Start Lyre as a background service">
+        ```bash
+        docker-compose up -d
+        ```
+
+        This will:
+        - Build the Docker image (if not already built)
+        - Start the container in detached mode
+        - Automatically restart the container unless manually stopped
+      </Step>
+
+      <Step title="View logs">
+        To see real-time logs from the running container:
+
+        ```bash
+        docker-compose logs -f
+        ```
+
+        Press `Ctrl+C` to stop tailing logs (the container will continue running).
+      </Step>
+
+      <Step title="Stop the bot">
+        To gracefully stop the bot:
+
+        ```bash
+        docker-compose down
+        ```
+
+        This will set your Misskey bio to offline before shutting down.
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="Using Makefile">
+    ### Make Commands
+
+    If you prefer using the included Makefile:
+
+    <Steps>
+      <Step title="Build the image">
+        ```bash
+        make build
+        ```
+      </Step>
+
+      <Step title="Start the service">
+        ```bash
+        make up
+        ```
+
+        This rebuilds the image if needed and starts the container in the background.
+      </Step>
+
+      <Step title="View logs">
+        ```bash
+        make logs
+        ```
+      </Step>
+
+      <Step title="Stop the service">
+        ```bash
+        make down
+        ```
+      </Step>
+    </Steps>
+
+    <Note>
+    Run `make help` to see all available commands.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Passing Environment Variables
+
+You have two options for providing configuration to the Docker container:
+
+### Option 1: Volume Mount (Recommended)
+
+Mount your local configuration directory into the container:
+
+```bash
+docker run -v ~/.config/lyre:/root/.config/lyre lyre:latest
+```
+
+This approach:
+- Keeps your config file on the host system
+- Allows easy updates without rebuilding the image
+- Is used by default in `docker-compose.yml`
+
+### Option 2: Environment File
+
+Pass environment variables directly using `--env-file`:
+
+```bash
+docker run --env-file ~/.config/lyre/config.env lyre:latest
+```
+
+This approach:
+- Doesn't require mounting volumes
+- Loads all variables from your config file
+- Useful for CI/CD or ephemeral containers
+
+<Warning>
+Ensure your `config.env` file contains all required variables. See the [Configuration](/configuration/setup-wizard) guide for details.
+</Warning>
+
+## Instance Detection
+
+Lyre includes built-in Docker instance detection to prevent multiple containers from running simultaneously.
+
+### How It Works
+
+When starting, Lyre checks if a container named `lyre-bot` is already running. If found, it exits with an error:
+
+```
+Error: A Lyre container (lyre-bot) is already running.
+Please stop the existing container before starting a new one.
+```
+
+This prevents:
+- Duplicate bio updates
+- Race conditions with note posting
+- Confusion about which instance is active
+
+### Check Container Status
+
+You can manually check if Lyre is running:
+
+<CodeGroup>
+```bash Python CLI
+python -m lyre --status
+```
+
+```bash Make
+make status
+```
+
+```bash Docker
+docker ps --filter "name=lyre-bot"
+```
+</CodeGroup>
+
+## Dockerfile Reference
+
+The included Dockerfile is production-ready and follows best practices:
+
+```dockerfile
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY lyre/ ./lyre/
+
+# In Docker, config is loaded from /root/.config/lyre/config.env.
+# Mount it at runtime or pass environment variables via --env-file.
+ENV XDG_CONFIG_HOME=/root/.config
+
+ENTRYPOINT ["python", "-m", "lyre"]
+```
+
+<Note>
+The `XDG_CONFIG_HOME` environment variable ensures Lyre looks for configuration in the standard Docker location.
+</Note>
+
+## Advanced Usage
+
+### Custom Build Arguments
+
+Build with a specific tag:
+
+```bash
+docker build -t lyre:v1.0.0 .
+```
+
+### Running with Debug Logging
+
+Pass the `--verbose` flag to the entrypoint:
+
+```bash
+docker run --name lyre-bot \
+  -v ~/.config/lyre:/root/.config/lyre \
+  lyre:latest --verbose
+```
+
+Or in `docker-compose.yml`:
+
+```yaml
+services:
+  lyre:
+    build: .
+    container_name: lyre-bot
+    restart: unless-stopped
+    command: ["--verbose"]
+    volumes:
+      - ~/.config/lyre:/root/.config/lyre
+```
+
+### Testing Music Provider
+
+Test your music provider connection without running the full bot:
+
+```bash
+docker run --rm \
+  --env-file ~/.config/lyre/config.env \
+  lyre:latest --debug-songs
+```
+
+### Testing Account Connection
+
+Verify your Misskey credentials:
+
+```bash
+docker run --rm \
+  --env-file ~/.config/lyre/config.env \
+  lyre:latest --debug-acc
+```
+
+<Note>
+The `--rm` flag automatically removes the container after it exits, useful for one-off commands.
+</Note>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Container exits immediately">
+    Check the logs to see what went wrong:
+
+    ```bash
+    docker-compose logs
+    ```
+
+    Common causes:
+    - Missing or invalid configuration file
+    - Incorrect volume mount path
+    - Invalid API credentials
+  </Accordion>
+
+  <Accordion title="Config file not found">
+    Ensure your configuration file exists at the expected location:
+
+    ```bash
+    ls -la ~/.config/lyre/config.env
+    ```
+
+    If it doesn't exist, create it first (see [Configuration](/configuration/setup-wizard)).
+  </Accordion>
+
+  <Accordion title="Another instance already running">
+    If you see the "container already running" error, stop the existing container:
+
+    ```bash
+    docker-compose down
+    # or
+    docker stop lyre-bot && docker rm lyre-bot
+    ```
+  </Accordion>
+
+  <Accordion title="Permission errors with volume mounts">
+    On Linux, ensure the mounted directory has appropriate permissions:
+
+    ```bash
+    chmod -R 755 ~/.config/lyre
+    ```
+
+    Or run the container with your user ID:
+
+    ```bash
+    docker run --user $(id -u):$(id -g) \
+      -v ~/.config/lyre:/root/.config/lyre \
+      lyre:latest
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="gear" href="/configuration/setup-wizard">
+    Set up your credentials and preferences
+  </Card>
+  
+  <Card title="Usage Guide" icon="play" href="/usage/running-the-bot">
+    Learn how to run and manage Lyre
+  </Card>
+</CardGroup>

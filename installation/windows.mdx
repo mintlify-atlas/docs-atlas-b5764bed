@@ -1,0 +1,171 @@
+---
+title: Windows Installation
+description: Install Lyre on Windows using PowerShell and Python
+---
+
+## Prerequisites
+
+Before installing Lyre, ensure you have the following:
+
+- **Python 3.11 or higher** installed on your system
+- **Git for Windows** for cloning the repository
+- **PowerShell** (included with Windows)
+- A Misskey (or Mastodon-compatible) account with an API access token
+- A Last.fm account with API credentials, or a Stats.fm account
+
+<Note>
+You can download Python from [python.org](https://www.python.org/downloads/) and Git from [git-scm.com](https://git-scm.com/download/win). Make sure to check "Add Python to PATH" during installation.
+</Note>
+
+## Installation Steps
+
+<Steps>
+  <Step title="Clone the repository">
+    Open PowerShell and clone the Lyre repository from GitHub:
+
+    ```powershell
+    git clone https://github.com/allocazione/lyre.git
+    ```
+  </Step>
+
+  <Step title="Navigate to the project directory">
+    Change into the cloned directory:
+
+    ```powershell
+    cd lyre
+    ```
+  </Step>
+
+  <Step title="Create a virtual environment">
+    Create a Python virtual environment to isolate the project dependencies:
+
+    ```powershell
+    python -m venv venv
+    ```
+
+    <Note>
+    On Windows, the `python` command is typically used instead of `python3`.
+    </Note>
+  </Step>
+
+  <Step title="Activate the virtual environment">
+    Activate the virtual environment using the PowerShell activation script:
+
+    ```powershell
+    venv\Scripts\activate
+    ```
+
+    Your terminal prompt should now be prefixed with `(venv)` to indicate the virtual environment is active.
+
+    <Warning>
+    If you encounter an execution policy error, you may need to allow script execution:
+
+    ```powershell
+    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+    ```
+    </Warning>
+  </Step>
+
+  <Step title="Install dependencies">
+    Install the required Python packages:
+
+    ```powershell
+    pip install -r requirements.txt
+    ```
+
+    This will install all necessary dependencies including `pylast`, `loguru`, `httpx`, and the `cryptography` library.
+  </Step>
+</Steps>
+
+## Verify Installation
+
+To verify that Lyre is installed correctly, try running the help command:
+
+```powershell
+python -m lyre --help
+```
+
+You should see the available command-line options and flags.
+
+<Note>
+If this is your first time running Lyre, the bot will automatically launch an interactive setup wizard to help you configure your credentials and preferences.
+</Note>
+
+## Windows-Specific Notes
+
+### Configuration Directory
+
+On Windows, Lyre stores its configuration in a different location than Linux:
+
+```
+%USERPROFILE%\.lyre\config.env
+```
+
+This typically resolves to `C:\Users\YourUsername\.lyre\config.env`.
+
+### Manual Configuration Setup
+
+If you prefer to manually create the configuration file, use PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force ~\.lyre
+Copy-Item .env.example ~\.lyre\config.env
+```
+
+Then edit `~\.lyre\config.env` with your preferred text editor (Notepad, VS Code, etc.).
+
+### Running the Bot
+
+To run Lyre on Windows:
+
+```powershell
+cd lyre
+venv\Scripts\activate
+python -m lyre
+```
+
+For verbose (debug) logging:
+
+```powershell
+python -m lyre --verbose
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Python not recognized">
+    If Windows can't find the `python` command, you need to add Python to your PATH:
+
+    1. Open System Properties → Advanced → Environment Variables
+    2. Add Python's installation directory (e.g., `C:\Python311`) to the PATH variable
+    3. Restart PowerShell
+
+    Alternatively, reinstall Python and check "Add Python to PATH" during installation.
+  </Accordion>
+
+  <Accordion title="Script execution policy error">
+    If you see an error about script execution being disabled, run:
+
+    ```powershell
+    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+    ```
+
+    This allows locally-created scripts (like the venv activation script) to run.
+  </Accordion>
+
+  <Accordion title="Permission denied errors">
+    If you encounter permission errors when creating directories or files, try running PowerShell as Administrator, or ensure you have write permissions in the directory you're working in.
+  </Accordion>
+
+  <Accordion title="Git not found">
+    If the `git` command is not recognized, install Git for Windows from [git-scm.com](https://git-scm.com/download/win) and restart PowerShell after installation.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+Now that Lyre is installed, you'll need to configure it with your API credentials:
+
+<Card title="Configuration" icon="gear" href="/configuration/setup-wizard">
+  Set up your Misskey instance, music provider, and bot preferences
+</Card>

@@ -1,0 +1,372 @@
+---
+title: Environment Variables Reference
+description: Complete reference for all Lyre configuration environment variables
+icon: table
+---
+
+## Overview
+
+Lyre is configured entirely through environment variables defined in your `config.env` file. This page documents every available configuration option, including required vs. optional fields, default values, and validation requirements.
+
+## Configuration File Location
+
+Lyre loads configuration from:
+
+- **Linux/macOS**: `~/.config/lyre/config.env`
+- **Windows**: `%USERPROFILE%\.lyre\config.env`
+
+Refer to [Manual Setup](/configuration/manual-setup) for details on creating this file.
+
+## Instance Configuration
+
+<ParamField path="MISSKEY_INSTANCE_URL" type="string" required>
+  The full URL of your Misskey or Mastodon instance.
+  
+  **Format**: `https://instance.domain` (no trailing slash)
+  
+  **Example**: `https://misskey.io`
+  
+  **Validation**: Required. Must be a valid URL. Bot will exit if not provided.
+  
+  **Default**: None (empty string)
+</ParamField>
+
+<ParamField path="MISSKEY_TOKEN" type="string" required>
+  API access token for your Fediverse instance.
+  
+  **Encryption**: Automatically encrypted by setup wizard and `--encrypt-config` command.
+  
+  **Permissions Required**:
+  - Read account information
+  - Update profile (bio)
+  - Create notes
+  
+  **Validation**: Required. Bot will exit if not provided.
+  
+  **Default**: None (empty string)
+  
+  **Storage**: Encrypted with `ENC:` prefix in config file
+</ParamField>
+
+## Music Provider Selection
+
+<ParamField path="MUSIC_PROVIDER" type="string" default="lastfm">
+  Which music service to use for fetching currently playing track data.
+  
+  **Valid Values**:
+  - `lastfm` - Use Last.fm API (via pylast)
+  - `statsfm` - Use Stats.fm beta API
+  
+  **Case Sensitivity**: Automatically converted to lowercase
+  
+  **Validation**: Must be exactly `lastfm` or `statsfm`. Bot will exit otherwise.
+  
+  **Default**: `lastfm`
+</ParamField>
+
+## Last.fm Configuration
+
+These variables are **required** when `MUSIC_PROVIDER=lastfm`. The bot will exit with a validation error if any are missing.
+
+<ParamField path="LASTFM_API_KEY" type="string" required="when using Last.fm">
+  Your Last.fm API application key.
+  
+  **Format**: 32-character hexadecimal string
+  
+  **Obtain From**: [https://www.last.fm/api/account/create](https://www.last.fm/api/account/create)
+  
+  **Encryption**: Automatically encrypted by setup wizard and `--encrypt-config`
+  
+  **Default**: None (empty string)
+  
+  **Storage**: Encrypted with `ENC:` prefix
+</ParamField>
+
+<ParamField path="LASTFM_API_SECRET" type="string" required="when using Last.fm">
+  Your Last.fm API application shared secret.
+  
+  **Format**: 32-character hexadecimal string
+  
+  **Obtain From**: [https://www.last.fm/api/account/create](https://www.last.fm/api/account/create)
+  
+  **Encryption**: Automatically encrypted by setup wizard and `--encrypt-config`
+  
+  **Default**: None (empty string)
+  
+  **Storage**: Encrypted with `ENC:` prefix
+</ParamField>
+
+<ParamField path="LASTFM_USERNAME" type="string" required="when using Last.fm">
+  Your Last.fm username.
+  
+  **Format**: Your Last.fm profile username (case-insensitive)
+  
+  **Example**: `username123`
+  
+  **Encryption**: Not encrypted (stored in plaintext)
+  
+  **Default**: None (empty string)
+</ParamField>
+
+## Stats.fm Configuration
+
+This variable is **required** when `MUSIC_PROVIDER=statsfm`. The bot will exit with a validation error if missing.
+
+<ParamField path="STATSFM_USERNAME" type="string" required="when using Stats.fm">
+  Your Stats.fm username.
+  
+  **Format**: Your Stats.fm profile username
+  
+  **Example**: `spotifyuser`
+  
+  **Privacy**: Your Stats.fm profile must be set to public
+  
+  **API**: Uses unofficial Stats.fm beta API (may change without notice)
+  
+  **Encryption**: Not encrypted (stored in plaintext)
+  
+  **Default**: None (empty string)
+</ParamField>
+
+## Optional Features
+
+<ParamField path="FEDI_ACCOUNT" type="string" default="">
+  Your personal Fediverse account to be mentioned in "now listening" notes.
+  
+  **Format**: `@username@instance.tld` or `username@instance.tld`
+  
+  **Normalization**: Automatically normalized to `@username@instance.tld` format
+  
+  **Validation**: 
+  - Must match pattern: `@username@domain.tld`
+  - Domain must have at least one dot
+  - If invalid, a warning is issued but bot continues
+  
+  **Behavior**:
+  - If domain matches `MISSKEY_INSTANCE_URL`, uses local mention format `@username`
+  - If domain differs, uses full federated format `@username@instance.tld`
+  - If blank or invalid, notes are posted without mentions
+  
+  **Example**: `@myuser@social.example.org`
+  
+  **Default**: None (empty string, mentions disabled)
+</ParamField>
+
+## Bot Behavior
+
+<ParamField path="POST_NOTES" type="boolean" default="true">
+  Whether to post timeline notes when the currently playing track changes.
+  
+  **Valid Values**:
+  - `true` - Post notes on track changes
+  - `false` - Only update bio, don't post notes
+  
+  **Parsing**: Case-insensitive. Any value other than `"true"` is treated as false.
+  
+  **Use Case**: Disable if you only want bio updates without timeline spam
+  
+  **Default**: `true`
+</ParamField>
+
+<ParamField path="POLL_INTERVAL" type="integer" default="30">
+  How often (in seconds) to check the music provider for track updates.
+  
+  **Format**: Positive integer
+  
+  **Minimum**: 1 second (not recommended - may hit API rate limits)
+  
+  **Recommended**: 30-60 seconds
+  
+  **Validation**: Must be a valid integer. Invalid values default to 30.
+  
+  **Rate Limiting**: 
+  - Last.fm allows 5 calls/second sustained (very generous)
+  - Stats.fm limits are unofficial and may vary
+  - Lower intervals increase API load and may trigger rate limiting
+  
+  **Default**: `30`
+</ParamField>
+
+## Read-Only Runtime Values
+
+These are exposed by the `Config` class but should not be set manually in your config file:
+
+<ResponseField name="CONFIG_DIR" type="Path">
+  Platform-specific directory where config files are stored.
+  
+  **Value**: 
+  - Linux/macOS: `Path.home() / ".config" / "lyre"`
+  - Windows: `Path.home() / ".lyre"`
+  - Respects `XDG_CONFIG_HOME` if set on Linux/macOS
+  
+  **Usage**: Used internally by Lyre to locate config files
+</ResponseField>
+
+<ResponseField name="CONFIG_FILE" type="Path">
+  Full path to the configuration file.
+  
+  **Value**: `CONFIG_DIR / "config.env"`
+  
+  **Usage**: Loaded automatically by `init_config()`
+</ResponseField>
+
+## Validation Behavior
+
+When you run Lyre, the `Config.validate()` method checks:
+
+1. **Instance Configuration**
+   - `MISSKEY_INSTANCE_URL` and `MISSKEY_TOKEN` must both be set
+   - Exits with error if missing
+
+2. **Music Provider**
+   - `MUSIC_PROVIDER` must be exactly `lastfm` or `statsfm`
+   - Exits with error if invalid
+
+3. **Provider-Specific Requirements**
+   - If `lastfm`: All three Last.fm variables must be set
+   - If `statsfm`: `STATSFM_USERNAME` must be set
+   - Exits with error if provider requirements not met
+
+4. **Optional Fields**
+   - `FEDI_ACCOUNT`: Warning issued if malformed, but bot continues
+   - `POST_NOTES`: Defaults to `true` if invalid
+   - `POLL_INTERVAL`: Defaults to `30` if invalid
+
+## Encryption Details
+
+Sensitive fields are encrypted using Fernet symmetric encryption:
+
+### Encrypted Fields
+
+- `MISSKEY_TOKEN`
+- `LASTFM_API_KEY`
+- `LASTFM_API_SECRET`
+
+### Encryption Process
+
+1. **Key Generation**: First run creates `.lyre.key` in config directory
+2. **Encryption**: Values are encrypted and prefixed with `ENC:`
+3. **Storage**: Config file stores encrypted values
+4. **Decryption**: Transparent at runtime via `Config.reload()`
+
+### Manual Encryption
+
+Encrypt an existing plaintext config:
+
+```bash
+python -m lyre --encrypt-config
+```
+
+This will:
+- Read your current config
+- Generate encryption key if missing
+- Encrypt sensitive fields
+- Write back to config file
+- Create backup at `config.env.backup`
+
+<Warning>
+The `.lyre.key` file must be kept secure and backed up. Without it, encrypted credentials cannot be decrypted and you'll need to reconfigure Lyre.
+</Warning>
+
+## Configuration Reloading
+
+The `Config` class provides a `reload()` method that:
+1. Re-reads the config file from disk
+2. Overrides existing environment variables
+3. Decrypts any `ENC:`-prefixed values
+4. Updates all `Config` class attributes
+
+This is called automatically:
+- During initial startup via `init_config()`
+- After the first-run wizard completes
+- After `--encrypt-config` finishes
+
+## Environment Variable Precedence
+
+Configuration is loaded in this order:
+
+1. **Config file** (`config.env`) - Primary source
+2. **System environment** - Used as fallback if config file missing
+3. **Defaults** - Hard-coded in `Config` class
+
+This means:
+- Config file values override system environment
+- System environment overrides defaults
+- `load_dotenv()` is called with `override=True` during reload
+
+## Example Configurations
+
+### Minimal Last.fm Setup
+
+```bash config.env
+MISSKEY_INSTANCE_URL=https://misskey.io
+MISSKEY_TOKEN=ENC:gAAAAABh...
+MUSIC_PROVIDER=lastfm
+LASTFM_API_KEY=ENC:gAAAAABh...
+LASTFM_API_SECRET=ENC:gAAAAABh...
+LASTFM_USERNAME=myusername
+```
+
+### Minimal Stats.fm Setup
+
+```bash config.env
+MISSKEY_INSTANCE_URL=https://mastodon.social
+MISSKEY_TOKEN=ENC:gAAAAABh...
+MUSIC_PROVIDER=statsfm
+STATSFM_USERNAME=spotify_user
+```
+
+### Full Featured Configuration
+
+```bash config.env
+# Instance
+MISSKEY_INSTANCE_URL=https://social.example.org
+MISSKEY_TOKEN=ENC:gAAAAABh...
+
+# Music Provider
+MUSIC_PROVIDER=lastfm
+LASTFM_API_KEY=ENC:gAAAAABh...
+LASTFM_API_SECRET=ENC:gAAAAABh...
+LASTFM_USERNAME=myusername
+
+# Optional Features
+FEDI_ACCOUNT=@me@social.example.org
+
+# Bot Behavior
+POST_NOTES=true
+POLL_INTERVAL=45
+```
+
+## Debugging Configuration
+
+Test your configuration without starting the bot:
+
+<CodeGroup>
+```bash Test Music Provider
+python -m lyre --debug-songs
+# Loads config, tests music API, prints current track, exits
+```
+
+```bash Test Instance Connection  
+python -m lyre --debug-acc
+# Loads config, tests Misskey/Mastodon API, prints account info, exits
+```
+
+```bash Encrypt Existing Config
+python -m lyre --encrypt-config
+# Encrypts sensitive fields in existing config file
+```
+</CodeGroup>
+
+All debug commands skip the interactive wizard via `init_config(skip_wizard=True)`.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Manual Setup" icon="file-pen" href="/configuration/manual-setup">
+    Learn how to create and edit your config file manually
+  </Card>
+  <Card title="Credentials" icon="key" href="/configuration/credentials">
+    Get step-by-step instructions for obtaining API credentials
+  </Card>
+</CardGroup>

@@ -1,0 +1,143 @@
+---
+title: Linux Installation
+description: Install Lyre on Linux using Python and virtual environments
+---
+
+## Prerequisites
+
+Before installing Lyre, ensure you have the following:
+
+- **Python 3.11 or higher** installed on your system
+- **Git** for cloning the repository
+- **pip** package manager (usually included with Python)
+- A Misskey (or Mastodon-compatible) account with an API access token
+- A Last.fm account with API credentials, or a Stats.fm account
+
+<Note>
+You can check your Python version by running `python3 --version` in your terminal.
+</Note>
+
+## Installation Steps
+
+<Steps>
+  <Step title="Clone the repository">
+    Open your terminal and clone the Lyre repository from GitHub:
+
+    ```bash
+    git clone https://github.com/allocazione/lyre.git
+    ```
+  </Step>
+
+  <Step title="Navigate to the project directory">
+    Change into the cloned directory:
+
+    ```bash
+    cd lyre
+    ```
+  </Step>
+
+  <Step title="Create a virtual environment">
+    Create a Python virtual environment to isolate the project dependencies:
+
+    ```bash
+    python3 -m venv venv
+    ```
+
+    <Note>
+    Using a virtual environment is recommended to avoid conflicts with system-wide Python packages.
+    </Note>
+  </Step>
+
+  <Step title="Activate the virtual environment">
+    Activate the virtual environment:
+
+    ```bash
+    source venv/bin/activate
+    ```
+
+    Your terminal prompt should now be prefixed with `(venv)` to indicate the virtual environment is active.
+  </Step>
+
+  <Step title="Install dependencies">
+    Install the required Python packages:
+
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+    This will install all necessary dependencies including `pylast`, `loguru`, `httpx`, and the `cryptography` library.
+  </Step>
+</Steps>
+
+## Verify Installation
+
+To verify that Lyre is installed correctly, try running the help command:
+
+```bash
+python -m lyre --help
+```
+
+You should see the available command-line options and flags.
+
+<Note>
+If this is your first time running Lyre, the bot will automatically launch an interactive setup wizard to help you configure your credentials and preferences.
+</Note>
+
+## Alternative: Using Make
+
+If you prefer, you can use the included Makefile to automate the installation process:
+
+```bash
+make install
+```
+
+This command will:
+- Create a virtual environment in the `venv` directory
+- Upgrade pip to the latest version
+- Install all dependencies from `requirements.txt`
+
+After installation, activate the virtual environment with:
+
+```bash
+source venv/bin/activate
+```
+
+## Next Steps
+
+Now that Lyre is installed, you'll need to configure it with your API credentials:
+
+<Card title="Configuration" icon="gear" href="/configuration/setup-wizard">
+  Set up your Misskey instance, music provider, and bot preferences
+</Card>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Python 3.11+ not found">
+    If your system doesn't have Python 3.11 or higher, you'll need to install it first. On Ubuntu/Debian:
+
+    ```bash
+    sudo apt update
+    sudo apt install python3.11 python3.11-venv python3-pip
+    ```
+
+    For other distributions, consult your package manager's documentation.
+  </Accordion>
+
+  <Accordion title="Permission denied when activating venv">
+    If you encounter permission errors, ensure the activation script is executable:
+
+    ```bash
+    chmod +x venv/bin/activate
+    ```
+  </Accordion>
+
+  <Accordion title="pip install fails">
+    If package installation fails, try upgrading pip first:
+
+    ```bash
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    ```
+  </Accordion>
+</AccordionGroup>

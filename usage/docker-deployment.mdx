@@ -1,0 +1,390 @@
+---
+title: Docker Deployment
+description: Running Lyre in a container with docker-compose and environment variables
+---
+
+## Overview
+
+Lyre provides first-class Docker support for production deployments. You can build and run the bot as a containerized service with automatic restarts, log streaming, and instance detection.
+
+## Building the Docker Image
+
+### Using the `--docker` Flag
+
+The fastest way to build the image:
+
+```bash
+python -m lyre --docker
+```
+
+This runs `docker build -t lyre:latest .` and exits.
+
+**Expected output:**
+
+```
+🎻  Lyre v0.1.0
+Building Docker image...
+Step 1/8 : FROM python:3.11-slim
+ ---> a1b2c3d4e5f6
+Step 2/8 : WORKDIR /app
+ ...
+Successfully tagged lyre:latest
+Docker image built successfully: lyre:latest
+Run with: docker run --env-file .env lyre:latest
+```
+
+Source: `lyre/bot.py:271-286`
+
+### Using the Makefile
+
+Alternatively, use the Makefile shortcut:
+
+```bash
+make build
+```
+
+This executes `docker build -t lyre:latest .`.
+
+Source: `Makefile:40-41`
+
+### Manual Build
+
+If you prefer direct Docker commands:
+
+```bash
+docker build -t lyre:latest .
+```
+
+---
+
+## Running with docker-compose
+
+The recommended deployment method is `docker-compose`, which handles container orchestration, automatic restarts, and log management.
+
+### Starting the Bot
+
+```bash
+docker-compose up -d
+```
+
+Or via Makefile:
+
+```bash
+make up
+```
+
+This:
+
+1. Rebuilds the image if the Dockerfile has changed (`--build`)
+2. Creates a container named `lyre-bot`
+3. Starts it in detached mode (`-d`)
+4. Configures automatic restart on failure
+
+**Expected output:**
+
+```
+Building lyre
+[+] Building 2.3s (8/8) FINISHED
+Creating lyre-bot ... done
+```
+
+Source: `Makefile:43-44`
+
+### Viewing Logs
+
+Tail logs from the running container:
+
+```bash
+docker-compose logs -f
+```
+
+Or via Makefile:
+
+```bash
+make logs
+```
+
+You'll see real-time output:
+
+```
+lyre-bot | 🎻  Lyre v0.1.0
+lyre-bot | Bot started. Polling every 30s using lastfm.
+lyre-bot | Now playing: Artist - Title
+lyre-bot |   song.link: https://song.link/...
+```
+
+Press `Ctrl+C` to stop tailing (the container continues running).
+
+Source: `Makefile:52-53`
+
+### Stopping the Bot
+
+```bash
+docker-compose down
+```
+
+Or via Makefile:
+
+```bash
+make down
+```
+
+This sends `SIGTERM` to the container, triggering graceful shutdown.
+
+**Expected output:**
+
+```
+Stopping lyre-bot ... done
+Removing lyre-bot ... done
+```
+
+Source: `Makefile:46-47`
+
+---
+
+## Passing Environment Variables
+
+There are two ways to configure Lyre in Docker:
+
+### Method 1: Mounting the Config Directory (Recommended)
+
+The default `docker-compose.yml` mounts your local config directory:
+
+```yaml
+volumes:
+  - ~/.config/lyre:/root/.config/lyre
+```
+
+This allows the container to read your existing `config.env` and `.lyre.key` encryption key.
+
+### Method 2: Using `--env-file`
+
+For standalone `docker run` usage, pass your config directly:
+
+```bash
+docker run --env-file ~/.config/lyre/config.env lyre:latest
+```
+
+On Windows:
+
+```powershell
+docker run --env-file %USERPROFILE%\.lyre\config.env lyre:latest
+```
+
+<Note>
+  If using `--env-file`, ensure your config values are **decrypted** (no `ENC:` prefix), as the container won't have access to the `.lyre.key` file.
+</Note>
+
+Source: `README.md:238-243`
+
+---
+
+## Instance Detection
+
+Lyre prevents duplicate instances from running simultaneously. When starting, it checks if a container named `lyre-bot` is already running.
+
+### How It Works
+
+1. The bot executes: `docker ps --filter name=lyre-bot --format "{{.ID}}"`
+2. If a container ID is returned, startup is aborted
+3. An error is logged with instructions to stop the existing instance
+
+Source: `lyre/bot.py:289-315`
+
+### Error Message
+
+If a duplicate is detected:
+
+```
+Lyre is already running in Docker container: a1b2c3d4e5f6
+Another Lyre instance is already running in Docker.
+Stop it first with 'docker stop lyre-bot' or 'make docker-down'.
+```
+
+The bot exits with code 1.
+
+Source: `lyre/bot.py:410-416`
+
+### Checking Status Manually
+
+Use the `--status` flag to check for running instances:
+
+```bash
+python -m lyre --status
+```
+
+Or via Makefile:
+
+```bash
+make status
+```
+
+**Output (running):**
+
+```
+Checking for running Lyre instances...
+Lyre is already running in Docker container: a1b2c3d4e5f6
+Lyre is currently running in Docker.
+```
+
+**Output (not running):**
+
+```
+No running Lyre Docker container found.
+```
+
+Source: `lyre/bot.py:318-324`, `Makefile:49-50`
+
+---
+
+## Dockerfile Details
+
+The included Dockerfile uses best practices for Python containerization:
+
+```dockerfile
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY lyre/ ./lyre/
+ENTRYPOINT ["python", "-m", "lyre"]
+```
+
+### Key Features
+
+- **Base image:** `python:3.11-slim` (minimal Debian-based image)
+- **Working directory:** `/app`
+- **Dependency caching:** `requirements.txt` is copied before the source code
+- **No cache:** `--no-cache-dir` keeps the image size small
+- **Entrypoint:** `python -m lyre` (not CMD, so you can pass flags)
+
+### Passing Flags to the Container
+
+Since `ENTRYPOINT` is used, you can pass CLI flags directly:
+
+```bash
+docker run --env-file .env lyre:latest --verbose
+docker run --env-file .env lyre:latest --debug-songs
+```
+
+Source: `README.md:255-258`
+
+---
+
+## Production Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use a process manager">
+    For non-Docker deployments, use `systemd` (Linux) or `nssm` (Windows) to manage the bot as a system service with automatic restarts.
+  </Accordion>
+
+  <Accordion title="Monitor logs">
+    Lyre outputs structured logs to stderr. Redirect to a file or use a log aggregator:
+    
+    ```bash
+    python -m lyre 2>&1 | tee lyre.log
+    ```
+  </Accordion>
+
+  <Accordion title="Secure your encryption key">
+    The `.lyre.key` file must be kept secret. If using Docker, mount it with restricted permissions:
+    
+    ```yaml
+    volumes:
+      - ~/.config/lyre/.lyre.key:/root/.config/lyre/.lyre.key:ro
+    ```
+  </Accordion>
+
+  <Accordion title="Set appropriate poll intervals">
+    The minimum poll interval is 10 seconds. For production, use 30-60 seconds to respect API rate limits:
+    
+    ```env
+    POLL_INTERVAL=30
+    ```
+  </Accordion>
+
+  <Accordion title="Enable health checks">
+    Add a health check to your `docker-compose.yml`:
+    
+    ```yaml
+    healthcheck:
+      test: ["CMD-SHELL", "python -m lyre --status || exit 1"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+    ```
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Makefile Reference
+
+All Docker commands are available via the Makefile:
+
+| Command             | Description                                          |
+| ------------------- | ---------------------------------------------------- |
+| `make build`        | Build the Docker image (`docker build -t lyre:latest .`) |
+| `make up`           | Start via docker-compose (background, rebuilds image) |
+| `make down`         | Stop the docker-compose service                       |
+| `make status`       | Check if a Lyre container is running                  |
+| `make logs`         | Tail logs from the running container                  |
+| `make update`       | Pull latest code, reinstall deps, rebuild image       |
+
+Source: `Makefile:38-53`
+
+---
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Error: Docker not found">
+    Install Docker:
+    
+    - **Linux:** `sudo apt install docker.io` (Debian/Ubuntu) or [docs.docker.com](https://docs.docker.com/engine/install/)
+    - **macOS:** [Docker Desktop for Mac](https://docs.docker.com/desktop/install/mac-install/)
+    - **Windows:** [Docker Desktop for Windows](https://docs.docker.com/desktop/install/windows-install/)
+  </Accordion>
+
+  <Accordion title="Error: permission denied while trying to connect to Docker">
+    Add your user to the `docker` group (Linux):
+    
+    ```bash
+    sudo usermod -aG docker $USER
+    newgrp docker
+    ```
+  </Accordion>
+
+  <Accordion title="Container exits immediately">
+    Check logs:
+    
+    ```bash
+    docker logs lyre-bot
+    ```
+    
+    Common causes:
+    - Missing or invalid config file
+    - Incorrect `MISSKEY_TOKEN` or `MISSKEY_INSTANCE_URL`
+    - Network connectivity issues
+  </Accordion>
+
+  <Accordion title="Cannot access config.env from container">
+    Verify the volume mount in `docker-compose.yml` matches your platform:
+    
+    - **Linux/macOS:** `~/.config/lyre:/root/.config/lyre`
+    - **Windows:** `%USERPROFILE%\.lyre:/root/.lyre`
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Related Pages
+
+<CardGroup cols={2}>
+  <Card title="Running the Bot" icon="play" href="/usage/running-the-bot">
+    Basic startup and operation
+  </Card>
+  <Card title="Command Reference" icon="terminal" href="/usage/command-reference">
+    All CLI flags and debug commands
+  </Card>
+</CardGroup>
